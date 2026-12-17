@@ -715,6 +715,9 @@ class CelebornConf(loadDefaults: Boolean) extends Cloneable with Logging with Se
     get(WORKER_DFS_REPLICATION_FACTOR)
 
   def clusterName: String = get(CLUSTER_NAME)
+  def masterIgnoreLowFreeSpaceWorkersEnabled: Boolean =
+    get(MASTER_IGNORE_LOW_FREE_SPACE_WORKERS_ENABLED)
+  def masterMinAvailableSpaceForOfferSlots: Long = get(MASTER_MIN_AVAILABLE_SPACE_FOR_OFFER_SLOTS)
 
   // //////////////////////////////////////////////////////
   //               Address && HA && RATIS                //
@@ -7604,6 +7607,26 @@ object CelebornConf extends Logging {
       .doc("HDFS replication factor for shuffle files.")
       .intConf
       .createWithDefault(2)
+
+  val MASTER_IGNORE_LOW_FREE_SPACE_WORKERS_ENABLED: ConfigEntry[Boolean] =
+    buildConf("celeborn.master.ignore.lowFreeSpace.workers")
+      .categories("master")
+      .version("0.7.0")
+      .doc("Whether the master skips workers whose free disk space is below " +
+        "`celeborn.master.threshold.minAvailableSpaceForOfferSlots` when offering slots.")
+      .booleanConf
+      .createWithDefault(false)
+
+  val MASTER_MIN_AVAILABLE_SPACE_FOR_OFFER_SLOTS: ConfigEntry[Long] =
+    buildConf("celeborn.master.threshold.minAvailableSpaceForOfferSlots")
+      .categories("master")
+      .version("0.7.0")
+      .doc("Minimum free disk space a worker must have on at least one of its disks to be " +
+        "offered slots. Only takes effect when `celeborn.master.ignore.lowFreeSpace.workers` " +
+        "is true.")
+      .bytesConf(ByteUnit.BYTE)
+      .checkValue(_ >= 0, "Must be non-negative.")
+      .createWithDefaultString("0b")
 
   val CLIENT_SHUFFLE_DATA_LOST_ON_UNKNOWN_WORKER_ENABLED: ConfigEntry[Boolean] =
     buildConf("celeborn.client.shuffleDataLostOnUnknownWorker.enabled")

@@ -69,6 +69,7 @@ license: |
 | celeborn.master.http.ssl.keystore.path | &lt;undefined&gt; | false | SSL certificate keystore location. | 0.6.0 |  | 
 | celeborn.master.http.ssl.keystore.type | &lt;undefined&gt; | false | SSL certificate keystore type. | 0.6.0 |  | 
 | celeborn.master.http.stopTimeout | 5s | false | Master http server stop timeout. | 0.5.0 |  | 
+| celeborn.master.ignore.lowFreeSpace.workers | false | false | Whether the master skips workers whose free disk space is below `celeborn.master.threshold.minAvailableSpaceForOfferSlots` when offering slots. | 0.7.0 |  | 
 | celeborn.master.internal.port | 8097 | false | Internal port on the master where both workers and other master nodes connect. | 0.5.0 |  | 
 | celeborn.master.persist.workerNetworkLocation | false | false |  | 0.6.0 |  | 
 | celeborn.master.port | 9097 | false | Port for master to bind. | 0.2.0 |  | 
@@ -86,6 +87,7 @@ license: |
 | celeborn.master.slot.assign.minWorkers | 100 | false | Min workers that slots of one shuffle should be allocated on. Provided enough workers are available. | 0.6.0 |  | 
 | celeborn.master.slot.assign.policy | ROUNDROBIN | true | Policy for master to assign slots. Built-in policies are roundrobin and loadaware. Additional policies can be registered through the SlotsAssignStrategyProvider SPI. Loadaware policy will be ignored when `HDFS` is enabled in `celeborn.storage.availableTypes` | 0.3.0 | celeborn.slots.assign.policy | 
 | celeborn.master.splitSlot.assign.maxWorkers | 500 | false | Maximum workers returned by each dynamic candidate refresh. The request limit is the smaller positive value of this setting and `celeborn.client.slot.assign.maxWorkers`. For replicated shuffle, an effective limit of one is raised to two. Workers already present in a shuffle snapshot are not counted against this limit. | 1.0.0 |  | 
+| celeborn.master.threshold.minAvailableSpaceForOfferSlots | 0b | false | Minimum free disk space a worker must have on at least one of its disks to be offered slots. Only takes effect when `celeborn.master.ignore.lowFreeSpace.workers` is true. | 0.7.0 |  | 
 | celeborn.master.userResourceConsumption.metrics.enabled | false | false | Whether to enable resource consumption metrics. | 0.6.0 |  | 
 | celeborn.master.userResourceConsumption.update.interval | 30s | false | Time length for a window about compute user resource consumption. | 0.3.0 |  | 
 | celeborn.master.workerUnavailableInfo.expireTimeout | 1800s | false | Worker unavailable info would be cleared when the retention period is expired. Set -1 to disable the expiration. | 0.3.1 |  | 

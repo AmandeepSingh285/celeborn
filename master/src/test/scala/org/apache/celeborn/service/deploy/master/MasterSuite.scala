@@ -306,6 +306,87 @@ class MasterSuite extends AnyFunSuite
     master.rpcEnv.shutdown()
   }
 
+  private def newMaster(extraConf: (String, String)*): Master = {
+    val conf = new CelebornConf()
+    conf.set(CelebornConf.HA_ENABLED.key, "false")
+    conf.set(CelebornConf.MASTER_HTTP_HOST.key, "127.0.0.1")
+    conf.set(CelebornConf.MASTER_HTTP_PORT.key, selectRandomPort().toString)
+    extraConf.foreach { case (k, v) => conf.set(k, v) }
+    new Master(
+      conf,
+      new MasterArguments(Array("-h", "localhost", "-p", selectRandomPort().toString), conf))
+  }
+
+  private def workerWithDisks(host: String, usableSpaces: Long*): WorkerInfo = {
+    val disks = new util.HashMap[String, DiskInfo]()
+    usableSpaces.zipWithIndex.foreach { case (space, i) =>
+      disks.put(s"/mnt/disk$i", new DiskInfo(s"/mnt/disk$i", space, 0L, 0L, 0L))
+    }
+    new WorkerInfo(host, 1, 2, 3, 4, 5, disks, new util.HashMap())
+  }
+
+  test("filterWorkersWithEnoughFreeSpace keeps workers with a disk at or above the threshold") {
+    val master = newMaster()
+    try {
+      val enough = workerWithDisks("enough", 500L)
+      val exact = workerWithDisks("exact", 100L)
+      val oneBigDisk = workerWithDisks("oneBigDisk", 10L, 200L)
+      val tooSmall = workerWithDisks("tooSmall", 10L, 99L)
+      val noDisk = workerWithDisks("noDisk")
+      val workers = new util.ArrayList[WorkerInfo](
+        util.Arrays.asList(enough, exact, oneBigDisk, tooSmall, noDisk))
+
+      val filtered = master.filterWorkersWithEnoughFreeSpace(workers, 100L)
+      assert(filtered.asScala === Seq(enough, exact, oneBigDisk))
+      assert(workers.size() === 5)
+      assert(master.filterWorkersWithEnoughFreeSpace(workers, 0L).size() === 4)
+    } finally {
+      master.rpcEnv.shutdown()
+    }
+  }
+
+  private def requestSlotsFor(master: Master): RequestSlotsResponse = {
+    val requestSlots = RequestSlots(
+      "app1",
+      0,
+      new util.ArrayList[Integer](),
+      "localhost",
+      shouldReplicate = false,
+      shouldRackAware = false,
+      new UserIdentifier("tenant", "user"),
+      maxWorkers = 0,
+      availableStorageTypes = 0)
+    val context = mock(classOf[RpcCallContext])
+    val captor = ArgumentCaptor.forClass(classOf[Any])
+    master.handleRequestSlots(context, requestSlots)
+    verify(context).reply(captor.capture())
+    captor.getValue.asInstanceOf[RequestSlotsResponse]
+  }
+
+  test("handleRequestSlots excludes all workers below the free space threshold") {
+    val master = newMaster(
+      CelebornConf.MASTER_IGNORE_LOW_FREE_SPACE_WORKERS_ENABLED.key -> "true",
+      CelebornConf.MASTER_MIN_AVAILABLE_SPACE_FOR_OFFER_SLOTS.key -> "1g")
+    try {
+      master.statusSystem.availableWorkers.add(workerWithDisks("small", 1024L))
+      val response = requestSlotsFor(master)
+      assert(response.status === StatusCode.WORKER_EXCLUDED)
+    } finally {
+      master.rpcEnv.shutdown()
+    }
+  }
+
+  test("handleRequestSlots does not filter by free space when the feature is disabled") {
+    val master = newMaster(CelebornConf.MASTER_MIN_AVAILABLE_SPACE_FOR_OFFER_SLOTS.key -> "1g")
+    try {
+      master.statusSystem.availableWorkers.add(workerWithDisks("small", 1024L))
+      val response = requestSlotsFor(master)
+      assert(response.status !== StatusCode.WORKER_EXCLUDED)
+    } finally {
+      master.rpcEnv.shutdown()
+    }
+  }
+
   test("handleRequestWorkers returns one failure when no workers are available") {
     val conf = new CelebornConf()
     conf.set(CelebornConf.HA_ENABLED.key, "false")

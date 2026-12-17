@@ -35,6 +35,29 @@ class CelebornConfSuite extends CelebornFunSuite {
     }
   }
 
+  test("master low free space worker filtering is disabled by default") {
+    val conf = new CelebornConf()
+    assert(!conf.masterIgnoreLowFreeSpaceWorkersEnabled)
+    assert(conf.masterMinAvailableSpaceForOfferSlots == 0L)
+  }
+
+  test("master min available space for offer slots accepts byte units") {
+    val conf = new CelebornConf()
+      .set(MASTER_IGNORE_LOW_FREE_SPACE_WORKERS_ENABLED.key, "true")
+      .set(MASTER_MIN_AVAILABLE_SPACE_FOR_OFFER_SLOTS.key, "10g")
+    assert(conf.masterIgnoreLowFreeSpaceWorkersEnabled)
+    assert(conf.masterMinAvailableSpaceForOfferSlots == 10L * 1024 * 1024 * 1024)
+  }
+
+  test("master min available space for offer slots must be non-negative") {
+    val error = intercept[IllegalArgumentException] {
+      new CelebornConf()
+        .set(MASTER_MIN_AVAILABLE_SPACE_FOR_OFFER_SLOTS.key, "-1b")
+        .masterMinAvailableSpaceForOfferSlots
+    }
+    assert(error.getMessage.contains("Must be non-negative."))
+  }
+
   test("dynamic resource update time must be non-negative") {
     assert(
       new CelebornConf()

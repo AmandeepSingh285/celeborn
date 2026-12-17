@@ -1018,6 +1018,12 @@ private[celeborn] class Master(
     val shuffleKey = Utils.makeShuffleKey(requestSlots.applicationId, requestSlots.shuffleId)
 
     var availableWorkers = workersAvailable(requestSlots.excludedWorkerSet)
+    if (conf.masterIgnoreLowFreeSpaceWorkersEnabled) {
+      availableWorkers = filterWorkersWithEnoughFreeSpace(
+        availableWorkers,
+        conf.masterMinAvailableSpaceForOfferSlots)
+    }
+
     if (conf.tagsEnabled) {
       availableWorkers = tagsManager.getTaggedWorkers(
         requestSlots.userIdentifier,
@@ -1495,6 +1501,14 @@ private[celeborn] class Master(
       tmpExcludedWorkerList.foreach(availableWorkers.remove)
       new util.ArrayList[WorkerInfo](availableWorkers)
     }
+  }
+
+  private[master] def filterWorkersWithEnoughFreeSpace(
+      workers: util.List[WorkerInfo],
+      minFreeSpace: Long): util.List[WorkerInfo] = {
+    workers.asScala
+      .filter(_.diskInfos.values.asScala.exists(_.actualUsableSpace >= minFreeSpace))
+      .asJava
   }
 
   private def handleRequestForApplicationMeta(
