@@ -74,6 +74,7 @@ public class LocalPartitionReader implements PartitionReader {
   private TransportClient client;
   private MetricsCallback metricsCallback;
   private long partitionReaderWaitLogThreshold;
+  private final long slowChunkFetchLogThreshold;
   private int startChunkIndex;
   private int endChunkIndex;
 
@@ -105,6 +106,7 @@ public class LocalPartitionReader implements PartitionReader {
     this.shuffleKey = shuffleKey;
     this.metricsCallback = metricsCallback;
     this.partitionReaderWaitLogThreshold = conf.clientPartitionReaderWaitLogThreshold();
+    this.slowChunkFetchLogThreshold = conf.clientSlowChunkFetchLogThreshold();
     long fetchTimeoutMs = conf.clientFetchTimeoutMs();
     try {
       client = clientFactory.createClient(location.getHost(), location.getFetchPort(), 0);
@@ -185,6 +187,7 @@ public class LocalPartitionReader implements PartitionReader {
         }
       }
       for (int i = 0; i < toFetch; i++) {
+        long readStartNanos = System.nanoTime();
         long offset = chunkOffsets.get(chunkIndex + i);
         long length = chunkOffsets.get(chunkIndex + i + 1) - offset;
         logger.debug("Read {} offset {} length {}", chunkIndex, offset, length);
@@ -197,6 +200,15 @@ public class LocalPartitionReader implements PartitionReader {
           }
         }
         buffer.flip();
+        SlowChunkFetchLogger.logIfSlow(
+            logger,
+            "local",
+            readStartNanos,
+            slowChunkFetchLogThreshold,
+            location,
+            shuffleKey,
+            chunkIndex + i,
+            length);
         // Avoid resource leak
         synchronized (this) {
           if (!closed) {

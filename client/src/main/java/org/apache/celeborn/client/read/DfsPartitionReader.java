@@ -77,6 +77,8 @@ public class DfsPartitionReader implements PartitionReader {
   private PbStreamHandler streamHandler;
   private MetricsCallback metricsCallback;
   private long partitionReaderWaitLogThreshold;
+  private final long slowChunkFetchLogThreshold;
+  private final String shuffleKey;
   private FileSystem hadoopFs;
 
   private Path dataFilePath;
@@ -103,6 +105,8 @@ public class DfsPartitionReader implements PartitionReader {
 
     this.metricsCallback = metricsCallback;
     this.partitionReaderWaitLogThreshold = conf.clientPartitionReaderWaitLogThreshold();
+    this.slowChunkFetchLogThreshold = conf.clientSlowChunkFetchLogThreshold();
+    this.shuffleKey = shuffleKey;
     this.location = location;
     if (location.getStorageInfo() != null
         && location.getStorageInfo().getType() == StorageInfo.Type.S3) {
@@ -260,6 +264,7 @@ public class DfsPartitionReader implements PartitionReader {
                 while (results.size() >= fetchMaxReqsInFlight) {
                   Thread.sleep(50);
                 }
+                long readStartNanos = System.nanoTime();
                 long offset = chunkOffsets.get(currentChunkIndex);
                 long length = chunkOffsets.get(currentChunkIndex + 1) - offset;
                 logger.debug("read {} offset {} length {}", currentChunkIndex, offset, length);
@@ -281,6 +286,15 @@ public class DfsPartitionReader implements PartitionReader {
                     break;
                   }
                 }
+                SlowChunkFetchLogger.logIfSlow(
+                    logger,
+                    "dfs",
+                    readStartNanos,
+                    slowChunkFetchLogThreshold,
+                    location,
+                    shuffleKey,
+                    currentChunkIndex,
+                    length);
                 results.put(Pair.of(currentChunkIndex, Unpooled.wrappedBuffer(buffer)));
                 logger.debug("add index {} to results", currentChunkIndex++);
               }

@@ -1072,6 +1072,8 @@ class CelebornConf(loadDefaults: Boolean) extends Cloneable with Logging with Se
   def clientPartitionReaderWaitLogThreshold: Long =
     get(PARTITION_READER_WAIT_LOG_THRESHOLD)
 
+  def clientSlowChunkFetchLogThreshold: Long = get(CLIENT_SLOW_CHUNK_FETCH_LOG_THRESHOLD)
+
   def clientFetchMaxRetriesForEachReplica: Int = get(CLIENT_FETCH_MAX_RETRIES_FOR_EACH_REPLICA)
   def clientStageRerunEnabled: Boolean = get(CLIENT_STAGE_RERUN_ENABLED)
   def clientFetchCleanFailedShuffle: Boolean = get(CLIENT_FETCH_CLEAN_FAILED_SHUFFLE)
@@ -5413,6 +5415,17 @@ object CelebornConf extends Logging {
         "Log messages will be generated when wait time exceeds multiples of this threshold.")
       .timeConf(TimeUnit.MILLISECONDS)
       .createWithDefaultString("60s")
+
+  val CLIENT_SLOW_CHUNK_FETCH_LOG_THRESHOLD: ConfigEntry[Long] =
+    buildConf("celeborn.client.fetch.slowChunk.log.threshold")
+      .categories("client")
+      .version("1.0.0")
+      .doc("If the time a client experiences to fetch a single chunk, from when the request is " +
+        "issued until the data is available to the client, is at or above this threshold, a " +
+        "warning containing the partition location is logged. Set to 0 to disable.")
+      .timeConf(TimeUnit.MILLISECONDS)
+      .checkValue(_ >= 0, "Value must be non-negative")
+      .createWithDefaultString("10s")
 
   val CLIENT_FETCH_MAX_REQS_IN_FLIGHT: ConfigEntry[Int] =
     buildConf("celeborn.client.fetch.maxReqsInFlight")

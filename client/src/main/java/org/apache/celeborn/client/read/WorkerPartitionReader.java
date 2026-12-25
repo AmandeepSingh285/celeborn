@@ -20,6 +20,7 @@ package org.apache.celeborn.client.read;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.util.Optional;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
@@ -56,6 +57,8 @@ public class WorkerPartitionReader implements PartitionReader {
   private TransportClient client;
   private MetricsCallback metricsCallback;
   private long partitionReaderWaitLogThreshold;
+  private final long slowChunkFetchLogThreshold;
+  private final ConcurrentHashMap<Integer, Long> fetchStartNanos = new ConcurrentHashMap<>();
 
   private int lastReturnedChunkId = -1;
   private int returnedChunks;
@@ -106,11 +109,24 @@ public class WorkerPartitionReader implements PartitionReader {
     inflightRequestCount = 0;
     this.metricsCallback = metricsCallback;
     this.partitionReaderWaitLogThreshold = conf.clientPartitionReaderWaitLogThreshold();
+    this.slowChunkFetchLogThreshold = conf.clientSlowChunkFetchLogThreshold();
     // The results queue owns the retained reference only after enqueue succeeds.
     callback =
         new ChunkReceivedCallback() {
           @Override
           public void onSuccess(int chunkIndex, ManagedBuffer buffer) {
+            Long startNanos = fetchStartNanos.remove(chunkIndex);
+            if (startNanos != null) {
+              SlowChunkFetchLogger.logIfSlow(
+                  logger,
+                  "worker",
+                  startNanos,
+                  slowChunkFetchLogThreshold,
+                  WorkerPartitionReader.this.location,
+                  shuffleKey,
+                  chunkIndex,
+                  buffer.size());
+            }
             synchronized (closeLock) {
               if (!closed) {
                 ByteBuf buf = ((NettyManagedBuffer) buffer).getBuf();
@@ -128,6 +144,7 @@ public class WorkerPartitionReader implements PartitionReader {
 
           @Override
           public void onFailure(int chunkIndex, Throwable e) {
+            fetchStartNanos.remove(chunkIndex);
             String errorMsg =
                 String.format("Fetch chunk %d of shuffle key %s failed.", chunkIndex, shuffleKey);
             logger.error(errorMsg, e);
@@ -250,6 +267,7 @@ public class WorkerPartitionReader implements PartitionReader {
     while ((chunk = results.poll()) != null) {
       chunk.getRight().release();
     }
+    fetchStartNanos.clear();
     closeStream();
   }
 
@@ -315,6 +333,7 @@ public class WorkerPartitionReader implements PartitionReader {
               throw e;
             }
           }
+          fetchStartNanos.put(chunkIndex, System.nanoTime());
           client.fetchChunk(streamHandler.getStreamId(), chunkIndex, fetchTimeoutMs, callback);
           inflightRequestCount++;
           chunkIndex++;
